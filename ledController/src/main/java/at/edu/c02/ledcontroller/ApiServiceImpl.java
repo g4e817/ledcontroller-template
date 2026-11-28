@@ -5,52 +5,85 @@ import org.json.JSONObject;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
+import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.nio.charset.StandardCharsets;
 
-/**
- * This class should handle all HTTP communication with the server.
- * Each method here should correspond to an API call, accept the correct parameters and return the response.
- * Do not implement any other logic here - the ApiService will be mocked to unit test the logic without needing a server.
- */
 public class ApiServiceImpl implements ApiService {
-    /**
-     * This method calls the `GET /getLights` endpoint and returns the response.
-     * TODO: When adding additional API calls, refactor this method. Extract/Create at least one private method that
-     * handles the API call + JSON conversion (so that you do not have duplicate code across multiple API calls)
-     *
-     * @return `getLights` response JSON object
-     * @throws IOException Throws if the request could not be completed successfully
-     */
+    private static final String BASE_URL = "https://campus02-led-server.vercel.app/api/rest";
+    private static final String GROUP_KEY = "YOBVdAX9KS-p4I9nPBGedJ2G6-O3bGUtNaAzSlxbR80";
+
     @Override
-    public JSONObject getLights() throws IOException
-    {
-        // Connect to the server
-        URL url = new URL("https://campus02-led-server.vercel.app/api/rest/getLights");
+    public JSONObject getLights() throws IOException {
+        return sendRequest("/getLights", "GET", null);
+    }
+
+    @Override
+    public JSONObject setLed(int id, String color, boolean state) throws IOException {
+        JSONObject payload = new JSONObject();
+        payload.put("id", id);
+        payload.put("color", color);
+        payload.put("state", state);
+        return sendRequest("/setLight", "PUT", payload.toString());
+    }
+
+
+    private JSONObject sendRequest(String endpoint, String method, String jsonBody) throws IOException {
+        URL url = new URL(BASE_URL + endpoint);
         HttpURLConnection connection = (HttpURLConnection) url.openConnection();
-        // and send a GET request
+        connection.setRequestMethod(method);
+        connection.setRequestProperty("X-LED-Group-Key", GROUP_KEY);
+
+        if (jsonBody != null) {
+            connection.setRequestProperty("Content-Type", "application/json");
+            connection.setDoOutput(true);
+            try (OutputStream os = connection.getOutputStream()) {
+                os.write(jsonBody.getBytes(StandardCharsets.UTF_8));
+            }
+        }
+
+        int responseCode = connection.getResponseCode();
+        if (responseCode != HttpURLConnection.HTTP_OK) {
+            String errorDetails = "";
+            if (connection.getErrorStream() != null) {
+                errorDetails = new String(connection.getErrorStream().readAllBytes(), StandardCharsets.UTF_8);
+            }
+            throw new IOException("Error: " + endpoint + " request failed with response code " + responseCode + " - " + errorDetails);
+        }
+
+
+    private JSONObject performApiRequest(String urlString) throws IOException {
+        URL url = new URL(urlString);
+        HttpURLConnection connection = (HttpURLConnection) url.openConnection();
         connection.setRequestMethod("GET");
         connection.setRequestProperty("X-LED-Group-Key", "Todo");
-        // Read the response code
-        int responseCode = connection.getResponseCode();
-        if(responseCode != HttpURLConnection.HTTP_OK) {
-            // Something went wrong with the request
-            throw new IOException("Error: getLights request failed with response code " + responseCode);
-        }
 
-        // The request was successful, read the response
         BufferedReader reader = new BufferedReader(new InputStreamReader(connection.getInputStream()));
-        // Save the response in this StringBuilder
         StringBuilder sb = new StringBuilder();
 
+        BufferedReader reader = new BufferedReader(new InputStreamReader(connection.getInputStream(), StandardCharsets.UTF_8));
+        StringBuilder sb = new StringBuilder();
         int character;
-        // Read the response, character by character. The response ends when we read -1.
-        while((character = reader.read()) != -1) {
+        while ((character = reader.read()) != -1) {
             sb.append((char) character);
         }
+        reader.close();
 
-        String jsonText = sb.toString();
-        // Convert response into a json object
-        return new JSONObject(jsonText);
+        return new JSONObject(sb.toString());
+    }
+
+    @Override
+    public JSONObject getLights() throws IOException {
+        String url = "https://campus02-led-server.vercel.app/api/rest/getLights";
+        return performApiRequest(url);
+    }
+
+    @Override
+    public JSONObject getLight(String id) throws IOException {
+
+        return new JSONObject(sb.toString());
+        String url = "https://campus02-led-server.vercel.app/api/rest/getLight/" + id;
+        return performApiRequest(url);
     }
 }
